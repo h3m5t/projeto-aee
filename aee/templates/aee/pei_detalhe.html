@@ -1,0 +1,104 @@
+{% extends "aee/base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2>PEI — {{ pei.estudante.nome }} ({{ pei.periodo }}) — v{{ pei.versao }}</h2>
+  <a href="{% url 'pei_listar' %}" class="btn btn-outline-secondary">Voltar</a>
+</div>
+
+<p>
+  <strong>Matrícula:</strong> {{ pei.estudante.matricula }} |
+  <strong>Situação:</strong> {{ pei.get_situacao_display }} |
+  <strong>Autor:</strong> {{ pei.autor }}
+</p>
+
+{% if pei.situacao == 'devolvido' and pei.ultima_justificativa_devolucao %}
+  <div class="alert alert-warning">
+    <strong>Justificativa da devolução:</strong> {{ pei.ultima_justificativa_devolucao }}
+  </div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <p><strong>Objetivos:</strong><br>{{ pei.objetivos|linebreaksbr }}</p>
+    <p class="mb-0"><strong>Adaptações:</strong><br>{{ pei.adaptacoes|linebreaksbr }}</p>
+  </div>
+</div>
+
+<div class="d-flex gap-2 mb-4 flex-wrap">
+  {% if pode_editar %}
+    <a href="{% url 'pei_editar' pei.pk %}" class="btn btn-primary">Editar</a>
+  {% endif %}
+
+  {% if pode_enviar %}
+    <form method="post" action="{% url 'pei_enviar_analise' pei.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-success">Enviar para análise</button>
+    </form>
+  {% endif %}
+
+  {% if pode_nova_versao %}
+    <form method="post" action="{% url 'pei_nova_versao' pei.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-warning">Nova versão</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if pode_analisar %}
+  <div class="card p-3 mb-4">
+    <h5>Análise da Coordenação</h5>
+    <form method="post" action="{% url 'pei_aprovar' pei.pk %}" class="mb-3">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-success">Aprovar PEI</button>
+    </form>
+    <form method="post" action="{% url 'pei_devolver' pei.pk %}">
+      {% csrf_token %}
+      <div class="mb-2">
+        <label for="{{ form_devolucao.justificativa.id_for_label }}" class="form-label">
+          {{ form_devolucao.justificativa.label }}
+        </label>
+        {{ form_devolucao.justificativa }}
+      </div>
+      <button type="submit" class="btn btn-danger">Devolver com justificativa</button>
+    </form>
+  </div>
+{% endif %}
+
+<h5>Versões deste período ({{ pei.periodo }})</h5>
+<ul class="mb-4">
+  {% for v in versoes %}
+    <li>
+      <a href="{% url 'pei_detalhe' v.pk %}">v{{ v.versao }} — {{ v.get_situacao_display }}</a>
+      {% if v.pk == pei.pk %}(atual){% endif %}
+    </li>
+  {% endfor %}
+</ul>
+
+<h5>Histórico desta versão</h5>
+<table class="table table-sm table-bordered">
+  <thead>
+    <tr>
+      <th>Data/Hora</th>
+      <th>Usuário</th>
+      <th>De</th>
+      <th>Para</th>
+      <th>Justificativa</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for h in historico %}
+      <tr>
+        <td>{{ h.data_hora|date:"d/m/Y H:i" }}</td>
+        <td>{{ h.usuario }}</td>
+        <td>{% if h.situacao_anterior %}{{ h.get_situacao_anterior_display }}{% else %}Criação{% endif %}</td>
+        <td>{{ h.get_situacao_nova_display }}</td>
+        <td>{{ h.justificativa|default:"—" }}</td>
+      </tr>
+    {% empty %}
+      <tr>
+        <td colspan="5">Sem registros no histórico.</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

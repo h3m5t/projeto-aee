@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 
@@ -81,9 +81,196 @@ class PEI(models.Model):
         verbose_name = 'PEI'
         verbose_name_plural = 'PEIs'
         ordering = ['-periodo', '-versao']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['estudante', 'periodo', 'versao'],
+                name='unique_pei_estudante_periodo_versao',
+            ),
+            models.UniqueConstraint(
+                fields=['estudante', 'periodo'],
+                condition=~models.Q(situacao='aprovado'),
+                name='unique_pei_aberto_estudante_periodo',
+            ),
+        ]
 
     def __str__(self):
         return f'PEI {self.estudante.matricula} - {self.periodo} (v{self.versao}) [{self.get_situacao_display()}]'
+
+    @property
+    def ultima_justificativa_devolucao(self):
+        registro = (
+            self.historico.filter(situacao_nova=self.Situacao.DEVOLVIDO)
+            .order_by('-data_hora', '-id')
+            .first()
+        )
+        return registro.justificativa if registro else ''
+
+    def clean(self):
+        super().clean()
+        self.periodo = (self.periodo or '').strip()
+
+        if self.versao < 1:
+            raise ValidationError({'versao': 'A versão deve ser no mínimo 1.'})
+
+        if not self._state.adding and self.pk:
+            situacao_atual = (
+                PEI.objects.filter(pk=self.pk)
+                .values_list('situacao', flat=True)
+                .first()
+            )
+            if situacao_atual == self.Situacao.APROVADO:
+                raise ValidationError(
+                    'PEI aprovado não pode ser editado. Crie uma nova versão.'
+                )
+        elif self.estudante_id and self.periodo:
+            peis_existentes = PEI.objects.filter(
+                estudante_id=self.estudante_id,
+                periodo=self.periodo,
+            )
+            if self.versao == 1 and peis_existentes.exists():
+                raise ValidationError(
+                    'Já existe um PEI para este estudante neste período.'
+                )
+            if (
+                self.situacao != self.Situacao.APROVADO
+                and peis_existentes.exclude(situacao=self.Situacao.APROVADO).exists()
+            ):
+                raise ValidationError(
+                    'Já existe uma versão em andamento para este estudante e período.'
+                )
+
+    def save(self, *args, **kwargs):
+        self.periodo = (self.periodo or '').strip()
+        if not self._state.adding and self.pk:
+            situacao_atual = (
+                PEI.objects.filter(pk=self.pk)
+                .values_list('situacao', flat=True)
+                .first()
+            )
+            if situacao_atual == self.Situacao.APROVADO:
+                raise ValidationError(
+                    'PEI aprovado não pode ser editado. Crie uma nova versão.'
+                )
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        situacao_atual = (
+            PEI.objects.filter(pk=self.pk)
+            .values_list('situacao', flat=True)
+            .first()
+            if self.pk
+            else self.situacao
+        )
+        if situacao_atual == self.Situacao.APROVADO:
+            raise ValidationError('PEI aprovado não pode ser excluído.')
+        return super().delete(*args, **kwargs)
+
+    def enviar_para_analise(self, usuario):
+        if not self.pk:
+            raise ValidationError('Salve o PEI antes de enviá-lo para análise.')
+        with transaction.atomic():
+            atual = PEI.objects.select_for_update().get(pk=self.pk)
+            if atual.situacao not in (self.Situacao.RASCUNHO, self.Situacao.DEVOLVIDO):
+                raise ValidationError(
+                    'Apenas PEIs em rascunho ou devolvidos podem ser enviados para análise.'
+                )
+            situacao_anterior = atual.situacao
+            atual.situacao = self.Situacao.EM_ANALISE
+            atual.save(update_fields=['situacao'])
+            HistoricoPEI.objects.create(
+                pei=atual,
+                situacao_anterior=situacao_anterior,
+                situacao_nova=self.Situacao.EM_ANALISE,
+                usuario=usuario,
+            )
+            self.situacao = atual.situacao
+
+    def aprovar(self, usuario):
+        if not self.pk:
+            raise ValidationError('Salve o PEI antes de aprová-lo.')
+        with transaction.atomic():
+            atual = PEI.objects.select_for_update().get(pk=self.pk)
+            if atual.situacao != self.Situacao.EM_ANALISE:
+                raise ValidationError(
+                    'Apenas PEIs em análise podem ser aprovados.'
+                )
+            situacao_anterior = atual.situacao
+            atual.situacao = self.Situacao.APROVADO
+            atual.save(update_fields=['situacao'])
+            HistoricoPEI.objects.create(
+                pei=atual,
+                situacao_anterior=situacao_anterior,
+                situacao_nova=self.Situacao.APROVADO,
+                usuario=usuario,
+            )
+            self.situacao = atual.situacao
+
+    def devolver(self, usuario, justificativa):
+        if not self.pk:
+            raise ValidationError('Salve o PEI antes de devolvê-lo.')
+        texto = (justificativa or '').strip()
+        if not texto:
+            raise ValidationError(
+                'A justificativa é obrigatória para devolver o PEI.'
+            )
+        with transaction.atomic():
+            atual = PEI.objects.select_for_update().get(pk=self.pk)
+            if atual.situacao != self.Situacao.EM_ANALISE:
+                raise ValidationError(
+                    'Apenas PEIs em análise podem ser devolvidos.'
+                )
+            situacao_anterior = atual.situacao
+            atual.situacao = self.Situacao.DEVOLVIDO
+            atual.save(update_fields=['situacao'])
+            HistoricoPEI.objects.create(
+                pei=atual,
+                situacao_anterior=situacao_anterior,
+                situacao_nova=self.Situacao.DEVOLVIDO,
+                usuario=usuario,
+                justificativa=texto,
+            )
+            self.situacao = atual.situacao
+
+    def criar_nova_versao(self, usuario):
+        if not self.pk:
+            raise ValidationError('Salve o PEI antes de criar uma nova versão.')
+        with transaction.atomic():
+            atual = PEI.objects.select_for_update().get(pk=self.pk)
+            if atual.situacao != self.Situacao.APROVADO:
+                raise ValidationError(
+                    'Só é possível criar nova versão a partir de um PEI aprovado.'
+                )
+            peis_do_periodo = PEI.objects.select_for_update().filter(
+                estudante=atual.estudante,
+                periodo=atual.periodo,
+            )
+            if peis_do_periodo.exclude(situacao=self.Situacao.APROVADO).exists():
+                raise ValidationError(
+                    'Já existe uma versão em andamento para este estudante e período.'
+                )
+            ultima_versao = (
+                peis_do_periodo.order_by('-versao')
+                .values_list('versao', flat=True)
+                .first()
+                or atual.versao
+            )
+            novo_pei = PEI.objects.create(
+                estudante=atual.estudante,
+                periodo=atual.periodo,
+                objetivos=atual.objetivos,
+                adaptacoes=atual.adaptacoes,
+                situacao=self.Situacao.RASCUNHO,
+                versao=ultima_versao + 1,
+                autor=usuario,
+            )
+            HistoricoPEI.objects.create(
+                pei=novo_pei,
+                situacao_anterior='',
+                situacao_nova=self.Situacao.RASCUNHO,
+                usuario=usuario,
+                justificativa=f'Nova versão criada a partir da v{atual.versao}.',
+            )
+            return novo_pei
 
 
 class HistoricoPEI(models.Model):
@@ -121,11 +308,27 @@ class HistoricoPEI(models.Model):
     class Meta:
         verbose_name = 'Histórico do PEI'
         verbose_name_plural = 'Históricos dos PEIs'
-        ordering = ['-data_hora']
+        ordering = ['-data_hora', '-id']
 
     def __str__(self):
         anterior = self.situacao_anterior or 'novo'
         return f'{self.pei} | {anterior} -> {self.situacao_nova}'
+
+    def clean(self):
+        super().clean()
+        self.justificativa = (self.justificativa or '').strip()
+        if self.situacao_nova == PEI.Situacao.DEVOLVIDO and not self.justificativa:
+            raise ValidationError(
+                {'justificativa': 'A justificativa é obrigatória para devolver o PEI.'}
+            )
+
+    def save(self, *args, **kwargs):
+        self.justificativa = (self.justificativa or '').strip()
+        if self.situacao_nova == PEI.Situacao.DEVOLVIDO and not self.justificativa:
+            raise ValidationError(
+                'A justificativa é obrigatória para devolver o PEI.'
+            )
+        super().save(*args, **kwargs)
 
 
 class Acompanhamento(models.Model):
