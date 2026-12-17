@@ -1,12 +1,33 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
 
 
+validar_matricula = RegexValidator(
+    regex=r'^\d{14}$',
+    message='A matrícula deve conter exatamente 14 dígitos numéricos.',
+)
+
+
+def validar_data_nao_futura(valor):
+    if valor > timezone.localdate():
+        raise ValidationError('A data de nascimento não pode ser uma data futura.')
+
+
 class Estudante(models.Model):
-    matricula = models.CharField(max_length=30, unique=True, verbose_name='Matrícula')
+    matricula = models.CharField(
+        max_length=14,
+        primary_key=True,
+        validators=[validar_matricula],
+        verbose_name='Matrícula',
+    )
     nome = models.CharField(max_length=150, verbose_name='Nome')
-    data_nascimento = models.DateField(verbose_name='Data de nascimento')
+    data_nascimento = models.DateField(
+        validators=[validar_data_nao_futura],
+        verbose_name='Data de nascimento',
+    )
     curso = models.CharField(max_length=150, verbose_name='Curso')
     necessidade = models.TextField(verbose_name='Necessidade educacional específica')
     ativo = models.BooleanField(default=True, verbose_name='Ativo')

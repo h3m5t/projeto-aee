@@ -1,0 +1,162 @@
+{% extends 'aee/base.html' %}
+
+{% block title %}Estudantes | Sistema AEE{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <h1 class="h3 mb-0">Estudantes Atendidos</h1>
+    <a href="{% url 'estudante_criar' %}" class="btn btn-success">Novo estudante</a>
+</div>
+
+<section aria-label="Resumo de estudantes" class="row g-3 mb-4">
+    <div class="col-6 col-md-4">
+        <div class="card border-0 shadow-sm text-center p-3">
+            <span class="text-muted small">Ativos</span>
+            <strong class="fs-4 text-success">{{ total_ativos }}</strong>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="card border-0 shadow-sm text-center p-3">
+            <span class="text-muted small">Inativos</span>
+            <strong class="fs-4 text-secondary">{{ total_inativos }}</strong>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card border-0 shadow-sm text-center p-3">
+            <span class="text-muted small">Encontrados no filtro</span>
+            <strong class="fs-4">{{ page_obj.paginator.count }}</strong>
+        </div>
+    </div>
+</section>
+
+<section aria-labelledby="titulo-filtros" class="card border-0 shadow-sm p-3 mb-4">
+    <h2 id="titulo-filtros" class="h6 mb-3">Localizar estudantes</h2>
+    <form method="get" action="{% url 'estudante_listar' %}" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label for="id_busca" class="form-label small fw-semibold">Nome ou matrícula</label>
+            <input type="search" id="id_busca" name="busca" value="{{ busca }}" class="form-control" placeholder="Buscar por nome ou matrícula...">
+        </div>
+        <div class="col-md-3">
+            <label for="id_necessidade" class="form-label small fw-semibold">Necessidade</label>
+            <select id="id_necessidade" name="necessidade" class="form-select">
+                <option value="">Todas as necessidades</option>
+                {% for item in necessidades %}
+                    <option value="{{ item }}" {% if necessidade == item %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="id_status" class="form-label small fw-semibold">Situação</label>
+            <select id="id_status" name="status" class="form-select">
+                <option value="ativos" {% if status == 'ativos' %}selected{% endif %}>Ativos</option>
+                <option value="inativos" {% if status == 'inativos' %}selected{% endif %}>Inativos</option>
+                <option value="todos" {% if status == 'todos' %}selected{% endif %}>Todos</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary w-100">Filtrar</button>
+            <a href="{% url 'estudante_listar' %}" class="btn btn-outline-secondary">Limpar</a>
+        </div>
+    </form>
+</section>
+
+<section aria-labelledby="titulo-tabela">
+    <h2 id="titulo-tabela" class="visually-hidden">Lista de estudantes</h2>
+    <div class="table-responsive bg-white rounded shadow-sm">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Matrícula</th>
+                    <th scope="col">Nome</th>
+                    <th scope="col">Curso</th>
+                    <th scope="col">Necessidade</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col" class="text-end">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for estudante in page_obj %}
+                <tr>
+                    <td><code>{{ estudante.matricula }}</code></td>
+                    <td>{{ estudante.nome }}</td>
+                    <td>{{ estudante.curso }}</td>
+                    <td>{{ estudante.necessidade }}</td>
+                    <td>
+                        {% if estudante.ativo %}
+                            <span class="badge bg-success">Ativo</span>
+                        {% else %}
+                            <span class="badge bg-secondary">Inativo</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'estudante_editar' estudante.matricula %}"
+                           class="btn btn-sm btn-outline-primary"
+                           aria-label="Editar {{ estudante.nome }}">
+                            Editar
+                        </a>
+
+                        {% if estudante.ativo %}
+                            <form method="post" action="{% url 'estudante_inativar' estudante.matricula %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit"
+                                        class="btn btn-sm btn-outline-danger"
+                                        aria-label="Inativar {{ estudante.nome }}">
+                                    Inativar
+                                </button>
+                            </form>
+                        {% else %}
+                            <form method="post" action="{% url 'estudante_reativar' estudante.matricula %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit"
+                                        class="btn btn-sm btn-outline-success"
+                                        aria-label="Reativar {{ estudante.nome }}">
+                                    Reativar
+                                </button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">
+                        Nenhum estudante encontrado com os filtros informados.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+        <nav aria-label="Paginação de estudantes" class="mt-3">
+            <ul class="pagination justify-content-center mb-0">
+                <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                    {% if page_obj.has_previous %}
+                        <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
+                    {% else %}
+                        <span class="page-link" aria-disabled="true">Anterior</span>
+                    {% endif %}
+                </li>
+
+                {% for num in page_obj.paginator.page_range %}
+                    <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                        <a class="page-link"
+                           href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ num }}"
+                           {% if page_obj.number == num %}aria-current="page"{% endif %}>
+                            {{ num }}
+                        </a>
+                    </li>
+                {% endfor %}
+
+                <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                    {% if page_obj.has_next %}
+                        <a class="page-link" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Próxima</a>
+                    {% else %}
+                        <span class="page-link" aria-disabled="true">Próxima</span>
+                    {% endif %}
+                </li>
+            </ul>
+        </nav>
+    {% endif %}
+</section>
+{% endblock %}

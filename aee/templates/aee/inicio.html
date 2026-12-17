@@ -1,0 +1,24 @@
+{% extends 'aee/base.html' %}
+
+{% block title %}Início | Sistema AEE{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">Painel AEE</h1>
+<p class="text-muted">
+    Usuário: <strong>{{ user.username }}</strong>
+    {% if grupos %}
+        | Grupo(s): <strong>{{ grupos|join:", " }}</strong>
+    {% endif %}
+</p>
+
+{% if eh_equipe_aee %}
+    <div class="d-flex gap-2">
+        <a href="{% url 'estudante_listar' %}" class="btn btn-success">Gerenciar estudantes</a>
+        <a href="{% url 'estudante_criar' %}" class="btn btn-outline-success">Cadastrar estudante</a>
+    </div>
+{% else %}
+    <div class="alert alert-info" role="status">
+        Seu perfil atual não possui permissão para gerenciar o cadastro de estudantes (acesso restrito à <code>equipe_aee</code>).
+    </div>
+{% endif %}
+{% endblock %}

@@ -14,19 +14,18 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         User = get_user_model()
 
-        # 1. Grupos
-        nomes_grupos = ['equipe_aee', 'coordenacao_aee', 'docente']
+       
         grupos = {}
-        for nome in nomes_grupos:
+        for nome in ['equipe_aee', 'coordenacao_aee', 'docente']:
             grupo, _ = Group.objects.get_or_create(name=nome)
             grupos[nome] = grupo
 
-        # 2. Usuários (todos com senha 'prova123')
+        
         dados_usuarios = [
-            ('aee1', 'aee1@aee.local', 'equipe_aee', 'Ana', 'AEE'),
-            ('coord1', 'coord1@aee.local', 'coordenacao_aee', 'Carlos', 'Coordenação'),
-            ('prof1', 'prof1@aee.local', 'docente', 'Paulo', 'Docente'),
-            ('prof2', 'prof2@aee.local', 'docente', 'Paula', 'Docente'),
+            ('aee1', 'aee1@ifrn.edu.br', 'equipe_aee', 'Ana', 'AEE'),
+            ('coord1', 'coord1@ifrn.edu.br', 'coordenacao_aee', 'Carlos', 'Coordenação'),
+            ('prof1', 'prof1@ifrn.edu.br', 'docente', 'Paulo', 'Docente'),
+            ('prof2', 'prof2@ifrn.edu.br', 'docente', 'Paula', 'Docente'),
         ]
         usuarios = {}
         for username, email, nome_grupo, first_name, last_name in dados_usuarios:
@@ -46,70 +45,41 @@ class Command(BaseCommand):
             user.groups.set([grupos[nome_grupo]])
             usuarios[username] = user
 
-        # 3. Estudantes (5 no total: 4 ativos, 1 inativo; prof1 vinculado apenas ao primeiro)
         dados_estudantes = [
-            {
-                'matricula': '2026001',
-                'nome': 'Ana Beatriz Souza',
-                'data_nascimento': date(2007, 4, 12),
-                'curso': 'Técnico em Informática',
-                'necessidade': 'Transtorno do Espectro Autista (TEA)',
-                'ativo': True,
-                'vincular_prof1': True,
-            },
-            {
-                'matricula': '2026002',
-                'nome': 'Lucas Gabriel Oliveira',
-                'data_nascimento': date(2006, 9, 25),
-                'curso': 'Técnico em Edificações',
-                'necessidade': 'TDAH',
-                'ativo': True,
-                'vincular_prof1': False,
-            },
-            {
-                'matricula': '2026003',
-                'nome': 'Mariana Costa Lima',
-                'data_nascimento': date(2008, 1, 18),
-                'curso': 'Técnico em Meio Ambiente',
-                'necessidade': 'Baixa visão',
-                'ativo': True,
-                'vincular_prof1': False,
-            },
-            {
-                'matricula': '2026004',
-                'nome': 'Pedro Henrique Alves',
-                'data_nascimento': date(2007, 7, 30),
-                'curso': 'Técnico em Informática',
-                'necessidade': 'Deficiência auditiva moderada',
-                'ativo': True,
-                'vincular_prof1': False,
-            },
-            {
-                'matricula': '2025005',
-                'nome': 'João Victor Santos',
-                'data_nascimento': date(2005, 11, 5),
-                'curso': 'Técnico em Mecatrônica',
-                'necessidade': 'Dislexia',
-                'ativo': False,
-                'vincular_prof1': False,
-            },
+            ('20261014010001', 'Ana Beatriz Souza', date(2007, 4, 12), 'Técnico em Informática', 'TEA', True, True),
+            ('20261014010002', 'Lucas Gabriel Oliveira', date(2006, 9, 25), 'Técnico em Edificações', 'TDAH', True, False),
+            ('20261014010003', 'Mariana Costa Lima', date(2008, 1, 18), 'Técnico em Meio Ambiente', 'Baixa visão', True, False),
+            ('20261014010004', 'Pedro Henrique Alves', date(2007, 7, 30), 'Técnico em Informática', 'Deficiência auditiva', True, False),
+            ('20251014010005', 'João Victor Santos', date(2005, 11, 5), 'Técnico em Mecatrônica', 'Dislexia', False, False),
+            ('20261014010006', 'Camila Ferreira Rocha', date(2007, 2, 14), 'ADS', 'TEA', True, False),
+            ('20261014010007', 'Rafael Mendonça Duarte', date(2006, 6, 3), 'Técnico em Edificações', 'TDAH', True, False),
+            ('20261014010008', 'Beatriz Nogueira Silva', date(2008, 8, 22), 'Técnico em Informática', 'Dislexia', True, False),
+            ('20261014010009', 'Gustavo Pereira Barros', date(2007, 10, 11), 'Técnico em Mecatrônica', 'Deficiência física', True, False),
+            ('20261014010010', 'Larissa Azevedo Monteiro', date(2008, 3, 27), 'Técnico em Meio Ambiente', 'Baixa visão', True, False),
+            ('20261014010011', 'Thiago Ribeiro Fernandes', date(2006, 12, 19), 'ADS', 'TEA', True, False),
+            ('20261014010012', 'Sofia Carvalho Gomes', date(2007, 5, 9), 'Técnico em Informática', 'Deficiência auditiva', True, False),
         ]
 
         estudantes = {}
-        for item in dados_estudantes:
-            vincular_prof1 = item.pop('vincular_prof1')
+        for matricula, nome, data_nasc, curso, necessidade, ativo, vincular_prof1 in dados_estudantes:
             estudante, _ = Estudante.objects.get_or_create(
-                matricula=item['matricula'],
-                defaults=item,
+                matricula=matricula,
+                defaults={
+                    'nome': nome,
+                    'data_nascimento': data_nasc,
+                    'curso': curso,
+                    'necessidade': necessidade,
+                    'ativo': ativo,
+                },
             )
             if vincular_prof1:
                 estudante.docentes.add(usuarios['prof1'])
-            estudantes[item['matricula']] = estudante
+            estudantes[matricula] = estudante
 
-        # 4. PEIs de exemplo cobrindo as 4 situações + histórico
+        
         dados_peis = [
             (
-                '2026001', '2026.1', 1, PEI.Situacao.APROVADO,
+                '20261014010001', '2026.1', 1, PEI.Situacao.APROVADO,
                 'Ampliar autonomia em atividades avaliativas e organização de rotina.',
                 'Tempo adicional de 25%, enunciados objetivos e sala com menor estímulo sonoro.',
                 [
@@ -119,7 +89,7 @@ class Command(BaseCommand):
                 ],
             ),
             (
-                '2026002', '2026.1', 1, PEI.Situacao.EM_ANALISE,
+                '20261014010002', '2026.1', 1, PEI.Situacao.EM_ANALISE,
                 'Melhorar foco e gerenciamento do tempo em tarefas longas.',
                 'Dividir avaliações em etapas menores e permitir pausas breves supervisionadas.',
                 [
@@ -128,7 +98,7 @@ class Command(BaseCommand):
                 ],
             ),
             (
-                '2026003', '2026.1', 1, PEI.Situacao.RASCUNHO,
+                '20261014010003', '2026.1', 1, PEI.Situacao.RASCUNHO,
                 'Garantir acesso pleno a materiais gráficos e digitais.',
                 'Material impresso em fonte ampliada (18pt) e alto contraste.',
                 [
@@ -136,13 +106,13 @@ class Command(BaseCommand):
                 ],
             ),
             (
-                '2026004', '2026.1', 1, PEI.Situacao.DEVOLVIDO,
+                '20261014010004', '2026.1', 1, PEI.Situacao.DEVOLVIDO,
                 'Fortalecer compreensão de comandos escritos em avaliações técnicas.',
                 'Apoio visual em slides e revisão prévia de termos técnicos.',
                 [
                     ('', PEI.Situacao.RASCUNHO, usuarios['aee1'], 'Rascunho inicial.'),
                     (PEI.Situacao.RASCUNHO, PEI.Situacao.EM_ANALISE, usuarios['aee1'], 'Enviado para análise.'),
-                    (PEI.Situacao.EM_ANALISE, PEI.Situacao.DEVOLVIDO, usuarios['coord1'], 'Detalhar melhor as estratégias para aulas práticas de laboratório.'),
+                    (PEI.Situacao.EM_ANALISE, PEI.Situacao.DEVOLVIDO, usuarios['coord1'], 'Detalhar melhor as estratégias para aulas práticas.'),
                 ],
             ),
         ]
@@ -169,9 +139,8 @@ class Command(BaseCommand):
                         justificativa=just,
                     )
 
-        # 5. Acompanhamentos de exemplo (com observação sigilosa para testar sigilo)
         Acompanhamento.objects.get_or_create(
-            estudante=estudantes['2026001'],
+            estudante=estudantes['20261014010001'],
             data=date(2026, 3, 10),
             autor=usuarios['aee1'],
             defaults={
@@ -180,7 +149,7 @@ class Command(BaseCommand):
             },
         )
         Acompanhamento.objects.get_or_create(
-            estudante=estudantes['2026002'],
+            estudante=estudantes['20261014010002'],
             data=date(2026, 3, 12),
             autor=usuarios['aee1'],
             defaults={
@@ -191,5 +160,5 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             'Dados populados com sucesso: 3 grupos, 4 usuários (senha: prova123), '
-            '5 estudantes (1 inativo, prof1 vinculado apenas a 2026001), PEIs e acompanhamentos.'
+            '12 estudantes (11 ativos, 1 inativo, prof1 vinculado apenas a 20261014010001).'
         ))
