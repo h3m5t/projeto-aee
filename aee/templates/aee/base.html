@@ -18,10 +18,17 @@
                 {% if user.is_authenticated %}
                     <ul class="navbar-nav me-auto gap-2">
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'estudante_listar' %}active fw-bold{% endif %}"
+                            <a class="nav-link {% if request.resolver_match.url_name == 'estudante_listar' or request.resolver_match.url_name == 'estudante_criar' or request.resolver_match.url_name == 'estudante_editar' %}active fw-bold{% endif %}"
                                href="{% url 'estudante_listar' %}"
                                {% if request.resolver_match.url_name == 'estudante_listar' %}aria-current="page"{% endif %}>
                                 Estudantes
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'pei_listar' or request.resolver_match.url_name == 'pei_criar' or request.resolver_match.url_name == 'pei_detalhe' or request.resolver_match.url_name == 'pei_editar' %}active fw-bold{% endif %}"
+                               href="{% url 'pei_listar' %}"
+                               {% if request.resolver_match.url_name == 'pei_listar' %}aria-current="page"{% endif %}>
+                                PEIs
                             </a>
                         </li>
                     </ul>
@@ -41,7 +48,7 @@
         {% if messages %}
             <div aria-live="polite" aria-atomic="true">
                 {% for message in messages %}
-                    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                    <div class="alert alert-{% if message.level_tag == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show" role="alert">
                         {{ message }}
                         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fechar aviso"></button>
                     </div>

@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from .models import Estudante
+from .models import Estudante, PEI
 
 User = get_user_model()
 
@@ -60,7 +60,6 @@ class EstudanteForm(forms.ModelForm):
         self.fields['docentes'].required = False
         self.fields['data_nascimento'].widget.attrs['max'] = timezone.localdate().isoformat()
 
-     
         if self.instance and not self.instance._state.adding:
             self.fields['matricula'].disabled = True
             self.fields['matricula'].help_text = (
@@ -80,3 +79,84 @@ class EstudanteForm(forms.ModelForm):
         if data and data > timezone.localdate():
             raise ValidationError('A data de nascimento não pode ser uma data futura.')
         return data
+
+
+class PEIForm(forms.ModelForm):
+    class Meta:
+        model = PEI
+        fields = [
+            'estudante',
+            'periodo',
+            'objetivos',
+            'adaptacoes',
+        ]
+        widgets = {
+            'estudante': forms.Select(attrs={'class': 'form-select'}),
+            'periodo': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Ex: 2026.2',
+            }),
+            'objetivos': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 4,
+                'placeholder': 'Descreva os objetivos educacionais do estudante.',
+            }),
+            'adaptacoes': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 4,
+                'placeholder': 'Descreva as adaptações curriculares, metodológicas ou avaliativas.',
+            }),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance._state.adding:
+            self.fields['estudante'].queryset = (
+                Estudante.objects.filter(ativo=True).order_by('nome')
+            )
+        else:
+            self.fields['estudante'].queryset = Estudante.objects.all().order_by('nome')
+            self.fields['estudante'].disabled = True
+            self.fields['periodo'].disabled = True
+            self.fields['estudante'].help_text = (
+                'O estudante não pode ser alterado após a criação do PEI.'
+            )
+            self.fields['periodo'].help_text = (
+                'O período não pode ser alterado após a criação do PEI.'
+            )
+
+    def clean_periodo(self):
+        periodo = (self.cleaned_data.get('periodo') or '').strip()
+        if not periodo:
+            raise ValidationError('Informe o período do PEI.')
+        return periodo
+
+    def clean_objetivos(self):
+        objetivos = (self.cleaned_data.get('objetivos') or '').strip()
+        if not objetivos:
+            raise ValidationError('Informe os objetivos do PEI.')
+        return objetivos
+
+    def clean_adaptacoes(self):
+        adaptacoes = (self.cleaned_data.get('adaptacoes') or '').strip()
+        if not adaptacoes:
+            raise ValidationError('Informe as adaptações do PEI.')
+        return adaptacoes
+
+
+class DevolucaoPEIForm(forms.Form):
+    justificativa = forms.CharField(
+        label='Justificativa da devolução',
+        widget=forms.Textarea(attrs={
+            'class': 'form-control',
+            'rows': 3,
+            'placeholder': 'Explique o que precisa ser ajustado antes do reenvio.',
+        }),
+        error_messages={'required': 'A justificativa é obrigatória para devolver o PEI.'},
+    )
+
+    def clean_justificativa(self):
+        texto = (self.cleaned_data.get('justificativa') or '').strip()
+        if not texto:
+            raise ValidationError('A justificativa é obrigatória para devolver o PEI.')
+        return texto
